@@ -16,6 +16,8 @@ The demo keeps the last five minutes of requests in the web process and caps the
 
 ## Public deployment
 
+For a reproducible build, use pnpm 11 with `pnpm install --frozen-lockfile`.
+
 Run one Node.js instance. Set the host to `0.0.0.0` with `BIND_HOST` and let the platform supply `PORT` if it does so. Use `/healthz` as the health-check path.
 
 Configure `INNGEST_SIGNING_KEY` and `INNGEST_EVENT_KEY` as private environment variables in the hosting dashboard. Leave `INNGEST_DEV` unset. Sync the deployed HTTPS URL ending in `/api/inngest` from your Inngest Cloud environment. The home page at `/` is the judges’ preview URL.
