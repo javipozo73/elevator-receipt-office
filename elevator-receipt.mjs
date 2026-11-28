@@ -7,6 +7,12 @@ import { scoreMiddleware } from "inngest/experimental";
 import { serve } from "inngest/node";
 
 const client = new Inngest({ id: "elevator-receipt", middleware: [scoreMiddleware()] });
+const host = process.env.BIND_HOST ?? "127.0.0.1";
+if (!["127.0.0.1", "::1", "localhost"].includes(host)) {
+  if (process.env.INNGEST_DEV || !process.env.INNGEST_SIGNING_KEY || !process.env.INNGEST_EVENT_KEY) {
+    throw new Error("Public serving requires Inngest Cloud keys and INNGEST_DEV to be unset.");
+  }
+}
 const demo = new Map();
 const page = readFileSync(new URL("./index.html", import.meta.url));
 
@@ -116,6 +122,9 @@ function reply(response, status, body) {
 
 const app = createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
+  if (url.pathname === "/healthz" && request.method === "GET") {
+    return reply(response, 200, { status: "ok" });
+  }
   if (url.pathname === "/api/inngest") {
     return handler(request, response);
   }
@@ -174,4 +183,4 @@ const app = createServer(async (request, response) => {
     return reply(response, 503, { error: "The demo could not reach Inngest. Try again." });
   }
 });
-app.listen(Number(process.env.PORT ?? 3021), process.env.BIND_HOST ?? "127.0.0.1");
+app.listen(Number(process.env.PORT ?? 3021), host);
