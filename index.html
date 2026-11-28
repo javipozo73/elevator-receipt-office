@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Elevator Receipt Office</title>
+<style>
+:root{color-scheme:light;font-family:system-ui,sans-serif;background:#f5f1e8;color:#241c15}
+body{max-width:42rem;margin:10vh auto 3rem;padding:0 1.3rem}
+h1{font:700 clamp(2.9rem,8vw,5.6rem)/.94 Georgia,serif;letter-spacing:-.06em;margin:0 0 1.25rem}
+p{line-height:1.55}
+form{display:flex;gap:.75rem;align-items:end;flex-wrap:wrap}
+label{display:grid;gap:.35rem;font-weight:650}
+button,select{min-height:2.75rem;padding:.6rem .9rem;border:1px solid #34261a;border-radius:.3rem;font:inherit}
+button{background:#2b422a;color:white;font-weight:650;cursor:pointer}
+button:disabled{opacity:.55;cursor:default}
+select{background:#fffaf1;color:#241c15}
+article{margin-top:2rem;padding:1.3rem;border:1px solid #a99d86;background:#fffaf1;border-radius:.4rem}
+article h2{margin:0;font:700 1.5rem Georgia,serif}
+.output{border-top:1px dashed #a99d86;padding-top:.8rem;white-space:pre-wrap}
+.actions{display:flex;gap:.75rem;flex-wrap:wrap}
+.secondary{background:transparent;color:#241c15}
+</style>
+<main>
+<h1>Elevator Receipt Office</h1>
+<p>Press a fictional elevator button, then approve the paperwork to receive your official receipt.</p>
+<form id="form">
+  <label>Floor
+    <select id="floor">
+      <option value="0">Ground</option><option>1</option><option>2</option><option>3</option>
+      <option>4</option><option>5</option><option>6</option><option>7</option><option>8</option>
+    </select>
+  </label>
+  <button id="press">Press button</button>
+</form>
+<article>
+  <h2>Receipt status</h2>
+  <p id="status" role="status">No request yet.</p>
+  <p class="output" id="receipt" hidden></p>
+  <div class="actions">
+    <button type="button" id="approve" disabled>Approve paperwork</button>
+    <button type="button" id="withdraw" class="secondary" disabled>Request cancellation</button>
+  </div>
+</article>
+</main>
+<script type="module">
+const byId = (id) => document.getElementById(id);
+let activeId;
+let timer;
+const messages = {
+  queued: "Request sent to the attendant.",
+  waiting: "The attendant is waiting for approval.",
+  sending: "Sending your decision…",
+  approved: "Approved. The stamping office is preparing your receipt.",
+  "withdrawal-requested": "Cancellation requested.",
+  issued: "Receipt issued.",
+};
+const terminal = new Set(["issued", "withdrawal-requested"]);
+function render(entry) {
+  byId("status").textContent = messages[entry.status] ?? "Waiting for an update.";
+  byId("approve").disabled = entry.status !== "waiting";
+  byId("withdraw").disabled = entry.status !== "approved";
+  byId("receipt").hidden = !entry.receipt;
+  byId("receipt").textContent = entry.receipt ? entry.receipt + "\n" + entry.text : "";
+}
+async function request(parameters, method = "GET") {
+  const response = await fetch("/api/demo?" + new URLSearchParams(parameters), {
+    method,
+    headers: method === "POST" ? { "X-Elevator-Demo": "1" } : {},
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error);
+  return data;
+}
+async function poll(id) {
+  try {
+    const entry = await request({ id });
+    if (id !== activeId) return;
+    render(entry);
+    if (!terminal.has(entry.status)) timer = setTimeout(() => poll(id), 600);
+  } catch (error) {
+    if (id === activeId) byId("status").textContent = error.message;
+  }
+}
+byId("form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  clearTimeout(timer);
+  activeId = undefined;
+  byId("press").disabled = true;
+  render({ status: "queued" });
+  try {
+    const { id } = await request({ action: "press", floor: byId("floor").value }, "POST");
+    activeId = id;
+    poll(id);
+  } catch (error) {
+    byId("status").textContent = error.message;
+  } finally {
+    byId("press").disabled = false;
+  }
+});
+for (const action of ["approve", "withdraw"]) {
+  byId(action).addEventListener("click", async () => {
+    const id = activeId;
+    clearTimeout(timer);
+    render({ status: "sending" });
+    try {
+      await request({ action, id }, "POST");
+    } catch (error) {
+      if (id === activeId) byId("status").textContent = error.message;
+    }
+    if (id === activeId) poll(id);
+  });
+}
+</script>
+</html>
